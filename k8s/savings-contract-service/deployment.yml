@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: savings-contract-service
+  namespace: microbank
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: savings-contract-service
+  template:
+    metadata:
+      labels:
+        app: savings-contract-service
+    spec:
+      containers:
+        - name: savings-contract-service
+          image: savings-contract-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://savings-contract-db:5432/transactionservicedb
+            - name: SPRING_DATASOURCE_USERNAME
+              value: postgres
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: postgres

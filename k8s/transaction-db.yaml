@@ -1,0 +1,94 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: transaction-db-init-sql
+  namespace: microbank
+data:
+  init.sql: |-
+    CREATE TABLE IF NOT EXISTS saving_transactions (
+        id UUID PRIMARY KEY,
+        request_uuid VARCHAR(36) UNIQUE NOT NULL,
+        acct_id VARCHAR(10) UNIQUE NOT NULL,
+        acct_curr VARCHAR(10) NOT NULL,
+        tran_date DATE NOT NULL,
+        tran_id VARCHAR(6) UNIQUE NOT NULL,
+        due_date DATE NOT NULL,
+        open_date DATE NOT NULL,
+        payment_account VARCHAR(50) NOT NULL,
+        deposit_amount NUMERIC(18,2) NOT NULL,
+        tenor_value INT NOT NULL,
+        tenor_type VARCHAR(10) NOT NULL,
+        product_type VARCHAR(50) NOT NULL,
+        interest_rate NUMERIC(10,4) NOT NULL,
+        interest_payout_method VARCHAR(50) NOT NULL,
+        created_at TIMESTAMP NOT NULL,
+        updated_at TIMESTAMP NOT NULL
+    );
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: transaction-db-pvc
+  namespace: microbank
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: transaction-db
+  namespace: microbank
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: transaction-db
+  template:
+    metadata:
+      labels:
+        app: transaction-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          env:
+            - name: POSTGRES_DB
+              value: transactionservicebank
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              value: postgres
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init-sql
+              mountPath: /docker-entrypoint-initdb.d/init.sql
+              subPath: init.sql
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: transaction-db-pvc
+        - name: init-sql
+          configMap:
+            name: transaction-db-init-sql
+            items:
+              - key: init.sql
+                path: init.sql
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: transaction-db
+  namespace: microbank
+spec:
+  selector:
+    app: transaction-db
+  ports:
+    - port: 5432
+      targetPort: 5432

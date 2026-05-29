@@ -1,0 +1,98 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: savings-contract-db-init-sql
+  namespace: microbank
+data:
+  init.sql: |-
+    CREATE TABLE IF NOT EXISTS savings_contracts (
+        savings_account VARCHAR(20) PRIMARY KEY,
+        currency VARCHAR(10) NOT NULL,
+        term INT NOT NULL,
+        term_type VARCHAR(10) NOT NULL,
+        product_type VARCHAR(50) NOT NULL,
+        interest_rate NUMERIC(8,4) NOT NULL,
+        interest_payment_method VARCHAR(20) NOT NULL,
+        acct_id VARCHAR(10) NOT NULL,
+        acct_curr VARCHAR(10) NOT NULL,
+        tran_date DATE NOT NULL,
+        tran_id VARCHAR(50) NOT NULL,
+        due_date DATE NOT NULL,
+        open_date DATE NOT NULL,
+        principal_amount NUMERIC(18,2) NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'
+    );
+
+    INSERT INTO savings_contracts (savings_account, currency, term, term_type, product_type, interest_rate, interest_payment_method, acct_id, acct_curr, tran_date, tran_id, due_date, open_date, principal_amount, status)
+    VALUES
+        ('STK000000001', 'VND', 12, 'MONTH', 'STANDARD', 5.5000, 'END_OF_TERM', '1000000001', 'VND', CURRENT_DATE, 'TXN001', CURRENT_DATE + INTERVAL '12 months', CURRENT_DATE, 50000000.00, 'ACTIVE'),
+        ('STK000000002', 'VND', 6, 'MONTH', 'FLEXIBLE', 4.8000, 'MONTHLY', '1000000002', 'VND', CURRENT_DATE, 'TXN002', CURRENT_DATE + INTERVAL '6 months', CURRENT_DATE, 100000000.00, 'ACTIVE')
+    ON CONFLICT (savings_account) DO NOTHING;
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: savings-contract-db-pvc
+  namespace: microbank
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: savings-contract-db
+  namespace: microbank
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: savings-contract-db
+  template:
+    metadata:
+      labels:
+        app: savings-contract-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          env:
+            - name: POSTGRES_DB
+              value: transactionservicedb
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              value: postgres
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init-sql
+              mountPath: /docker-entrypoint-initdb.d/init.sql
+              subPath: init.sql
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: savings-contract-db-pvc
+        - name: init-sql
+          configMap:
+            name: savings-contract-db-init-sql
+            items:
+              - key: init.sql
+                path: init.sql
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: savings-contract-db
+  namespace: microbank
+spec:
+  selector:
+    app: savings-contract-db
+  ports:
+    - port: 5432
+      targetPort: 5432

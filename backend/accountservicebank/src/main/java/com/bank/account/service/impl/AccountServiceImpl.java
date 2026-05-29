@@ -1,20 +1,20 @@
 package com.bank.account.service.impl;
 
-import com.bank.account.dto.request.OpenAccountRequest;
+import com.bank.account.dto.request.CreateAccountRequest;
+import com.bank.account.dto.request.UpdateAccountRequest;
 import com.bank.account.dto.response.AccountResponse;
 import com.bank.account.entity.AccountStatus;
-import com.bank.account.entity.SavingAccount;
 import com.bank.account.exception.AccountNotFoundException;
-import com.bank.account.exception.InvalidAccountStateException;
 import com.bank.account.mapper.AccountMapper;
 import com.bank.account.repository.AccountRepository;
 import com.bank.account.service.AccountService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
+import com.bank.account.entity.PaymentAccount;
+
+import java.security.SecureRandom;
 import java.util.List;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -22,35 +22,20 @@ public class AccountServiceImpl
         implements AccountService {
 
     private final AccountRepository repository;
+    private static final SecureRandom RNG = new SecureRandom();
 
     @Override
-    public AccountResponse openAccount(
-            OpenAccountRequest request) {
-
-        SavingAccount account = SavingAccount.builder()
-                .accountNo(generateAccountNo())
+    public AccountResponse create(CreateAccountRequest request) {
+        PaymentAccount account = PaymentAccount.builder()
+                .acctId(generateUniqueAcctId())
                 .customerId(request.getCustomerId())
-                .productCode(request.getProductCode())
-                .balance(request.getDepositAmount())
+                .accountName(request.getAccountName())
                 .currency(request.getCurrency())
-                .status(AccountStatus.ACTIVE)
-                .maturityDate(
-                        LocalDate.now().plusMonths(12))
+                .balance(request.getBalance())
+                .status(request.getStatus() == null ? AccountStatus.ACTIVE : request.getStatus())
                 .build();
 
-        return AccountMapper.toResponse(
-                repository.save(account));
-    }
-
-    @Override
-    public AccountResponse findById(UUID id) {
-
-        SavingAccount account = repository.findById(id)
-                .orElseThrow(() ->
-                        new AccountNotFoundException(
-                                "Account not found"));
-
-        return AccountMapper.toResponse(account);
+        return AccountMapper.toResponse(repository.save(account));
     }
 
     @Override
@@ -63,65 +48,62 @@ public class AccountServiceImpl
     }
 
     @Override
-    public List<AccountResponse> findByCustomer(
-            String customerId) {
-
-        return repository.findByCustomerId(customerId)
+    public List<AccountResponse> findByCustomerId(String customerId) {
+        return repository.findByCustomerIdIgnoreCase(customerId.trim())
                 .stream()
                 .map(AccountMapper::toResponse)
                 .toList();
     }
 
     @Override
-    public AccountResponse freeze(UUID id) {
-
-        SavingAccount account = getAccount(id);
-
-        account.setStatus(AccountStatus.FROZEN);
-
-        return AccountMapper.toResponse(
-                repository.save(account));
+    public AccountResponse findByAcctId(String acctId) {
+        PaymentAccount account = repository.findById(acctId)
+                .orElseThrow(() -> new AccountNotFoundException("Account not found"));
+        return AccountMapper.toResponse(account);
     }
 
     @Override
-    public AccountResponse unfreeze(UUID id) {
+    public AccountResponse update(String acctId, UpdateAccountRequest request) {
+        PaymentAccount account = repository.findById(acctId)
+                .orElseThrow(() -> new AccountNotFoundException("Account not found"));
 
-        SavingAccount account = getAccount(id);
+        account.setAccountName(request.getAccountName());
+        account.setCurrency(request.getCurrency());
+        account.setBalance(request.getBalance());
+        account.setStatus(request.getStatus());
 
-        if (account.getStatus() != AccountStatus.FROZEN) {
+        return AccountMapper.toResponse(repository.save(account));
+    }
 
-            throw new InvalidAccountStateException(
-                    "Account is not frozen");
+    @Override
+    public void delete(String acctId) {
+        if (!repository.existsById(acctId)) {
+            throw new AccountNotFoundException("Account not found");
         }
-
-        account.setStatus(AccountStatus.ACTIVE);
-
-        return AccountMapper.toResponse(
-                repository.save(account));
+        repository.deleteById(acctId);
     }
 
-    @Override
-    public AccountResponse close(UUID id) {
-
-        SavingAccount account = getAccount(id);
-
-        account.setStatus(AccountStatus.CLOSED);
-
-        return AccountMapper.toResponse(
-                repository.save(account));
+    private String generateUniqueAcctId() {
+        // 10-digit numeric account id
+        for (int i = 0; i < 20; i++) {
+            String candidate = random10Digits();
+            if (!repository.existsById(candidate)) {
+                return candidate;
+            }
+        }
+        // extremely unlikely, but guarantees uniqueness
+        throw new IllegalStateException("Failed to generate unique AcctId");
     }
 
-    private SavingAccount getAccount(UUID id) {
-
-        return repository.findById(id)
-                .orElseThrow(() ->
-                        new AccountNotFoundException(
-                                "Account not found"));
-    }
-
-    private String generateAccountNo() {
-
-        return "SA"
-                + System.currentTimeMillis();
+    private static String random10Digits() {
+        StringBuilder sb = new StringBuilder(10);
+        for (int i = 0; i < 10; i++) {
+            sb.append(RNG.nextInt(10));
+        }
+        // avoid leading 0 if you want strictly 10-digit number representation
+        if (sb.charAt(0) == '0') {
+            sb.setCharAt(0, (char) ('1' + RNG.nextInt(9)));
+        }
+        return sb.toString();
     }
 }

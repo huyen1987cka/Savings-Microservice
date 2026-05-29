@@ -1,14 +1,12 @@
 package com.bank.account.repository;
 
-import com.bank.account.entity.SavingAccount;
+import com.bank.account.entity.PaymentAccount;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
-import java.util.UUID;
 
 public interface AccountRepository
-        extends JpaRepository<SavingAccount, UUID> {
+        extends JpaRepository<PaymentAccount, String> {
 
-    List<SavingAccount> findByCustomerId(
-            String customerId);
+    List<PaymentAccount> findByCustomerIdIgnoreCase(String customerId);
 }

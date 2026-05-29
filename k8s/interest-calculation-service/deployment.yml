@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: interest-calculation-service
+  namespace: microbank
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: interest-calculation-service
+  template:
+    metadata:
+      labels:
+        app: interest-calculation-service
+    spec:
+      containers:
+        - name: interest-calculation-service
+          image: interest-calculation-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://savings-contract-db:5432/transactionservicedb
+            - name: SPRING_DATASOURCE_USERNAME
+              value: postgres
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: postgres

@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authservice-config
+  namespace: microbank
+  labels:
+    app: authservice
+data:
+  SPRING_DATASOURCE_URL: jdbc:postgresql://authservice-postgres:5432/authservicedb
+  KEYCLOAK_REALM: auth-service
+  KEYCLOAK_AUTH_SERVER_URL: http://keycloak:8180
+  KEYCLOAK_CLIENT_ID: auth-service-client

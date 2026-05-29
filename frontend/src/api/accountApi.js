@@ -5,27 +5,25 @@ export const openAccount = async (payload) => {
   return res.data;
 };
 
-export const getAccountById = async (id) => {
-  const res = await api.get(`/api/v1/accounts/${id}`);
+export const getAccountByAcctId = async (acctId) => {
+  const res = await api.get(`/api/v1/accounts/${acctId}`);
   return res.data;
 };
 
-export const getAccountsByCustomerId = async (customerId) => {
-  const res = await api.get(`/api/v1/accounts/customer/${customerId}`);
+export const listAccounts = async (customerId) => {
+  const res = await api.get("/api/v1/accounts", {
+    params: customerId?.trim() ? { customerId: customerId.trim() } : undefined,
+  });
+  const data = res.data;
+  return Array.isArray(data) ? data : [];
+};
+
+export const updateAccount = async ({ acctId, payload }) => {
+  const res = await api.put(`/api/v1/accounts/${acctId}`, payload);
   return res.data;
 };
 
-export const freezeAccount = async (id) => {
-  const res = await api.put(`/api/v1/accounts/${id}/freeze`);
-  return res.data;
-};
-
-export const unfreezeAccount = async (id) => {
-  const res = await api.put(`/api/v1/accounts/${id}/unfreeze`);
-  return res.data;
-};
-
-export const closeAccount = async (id) => {
-  const res = await api.put(`/api/v1/accounts/${id}/close`);
+export const deleteAccount = async (acctId) => {
+  const res = await api.delete(`/api/v1/accounts/${acctId}`);
   return res.data;
 };

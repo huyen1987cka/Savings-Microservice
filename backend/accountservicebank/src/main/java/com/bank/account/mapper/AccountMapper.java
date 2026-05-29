@@ -1,22 +1,21 @@
 package com.bank.account.mapper;
 
 import com.bank.account.dto.response.AccountResponse;
-import com.bank.account.entity.SavingAccount;
+import com.bank.account.entity.PaymentAccount;
 
 public class AccountMapper {
 
     public static AccountResponse toResponse(
-            SavingAccount account) {
+            PaymentAccount account) {
 
         return AccountResponse.builder()
-                .id(account.getId())
-                .accountNo(account.getAccountNo())
+                .acctId(account.getAcctId())
                 .customerId(account.getCustomerId())
-                .productCode(account.getProductCode())
+                .accountName(account.getAccountName())
                 .balance(account.getBalance())
                 .currency(account.getCurrency())
                 .status(account.getStatus())
-                .maturityDate(account.getMaturityDate())
+                .openDate(account.getOpenDate())
                 .build();
     }
 }

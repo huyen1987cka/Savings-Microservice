@@ -1,0 +1,34 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: transaction-service
+  namespace: microbank
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: transaction-service
+  template:
+    metadata:
+      labels:
+        app: transaction-service
+    spec:
+      containers:
+        - name: transaction-service
+          image: transaction-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://transaction-db:5432/transactionservicebank
+            - name: SPRING_DATASOURCE_USERNAME
+              value: postgres
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: postgres
+            - name: APP_SECURITY_ENABLED
+              value: "true"
+            - name: KEYCLOAK_ISSUER_URI
+              value: http://localhost:8084/realms/microbank
+            - name: KEYCLOAK_JWK_SET_URI
+              value: http://keycloak:8080/realms/microbank/protocol/openid-connect/certs

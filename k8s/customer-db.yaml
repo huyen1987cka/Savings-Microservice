@@ -1,0 +1,91 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: customer-db-init-sql
+  namespace: microbank
+data:
+  init.sql: |-
+    CREATE TABLE IF NOT EXISTS customers (
+        customer_code VARCHAR(9) PRIMARY KEY,
+        customer_name VARCHAR(100) NOT NULL,
+        document_number VARCHAR(20) NOT NULL,
+        document_type VARCHAR(20) NOT NULL,
+        customer_type VARCHAR(20) NOT NULL,
+        date_of_birth DATE NOT NULL,
+        place_of_birth VARCHAR(255),
+        gender VARCHAR(10) NOT NULL,
+        address VARCHAR(255) NOT NULL,
+        phone VARCHAR(15) NOT NULL,
+        email VARCHAR(255),
+        status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+        created_date DATE NOT NULL,
+        CONSTRAINT uq_document UNIQUE (document_number, document_type)
+    );
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: customer-db-pvc
+  namespace: microbank
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: customer-db
+  namespace: microbank
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: customer-db
+  template:
+    metadata:
+      labels:
+        app: customer-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          env:
+            - name: POSTGRES_DB
+              value: customerservicedb
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              value: postgres
+          ports:
+            - containerPort: 5432
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init-sql
+              mountPath: /docker-entrypoint-initdb.d/init.sql
+              subPath: init.sql
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: customer-db-pvc
+        - name: init-sql
+          configMap:
+            name: customer-db-init-sql
+            items:
+              - key: init.sql
+                path: init.sql
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: customer-db
+  namespace: microbank
+spec:
+  selector:
+    app: customer-db
+  ports:
+    - port: 5432
+      targetPort: 5432

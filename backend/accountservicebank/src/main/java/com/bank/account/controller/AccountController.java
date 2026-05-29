@@ -1,6 +1,7 @@
 package com.bank.account.controller;
 
-import com.bank.account.dto.request.OpenAccountRequest;
+import com.bank.account.dto.request.CreateAccountRequest;
+import com.bank.account.dto.request.UpdateAccountRequest;
 import com.bank.account.dto.response.AccountResponse;
 import com.bank.account.service.AccountService;
 import jakarta.validation.Valid;
@@ -8,7 +9,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/accounts")
@@ -18,52 +18,38 @@ public class AccountController {
     private final AccountService service;
 
     @PostMapping
-    public AccountResponse openAccount(
+    public AccountResponse create(
             @Valid
             @RequestBody
-            OpenAccountRequest request) {
-
-        return service.openAccount(request);
+            CreateAccountRequest request) {
+        return service.create(request);
     }
 
     @GetMapping
-    public List<AccountResponse> getAll() {
-
+    public List<AccountResponse> getAll(
+            @RequestParam(required = false) String customerId) {
+        if (customerId != null && !customerId.isBlank()) {
+            return service.findByCustomerId(customerId);
+        }
         return service.findAll();
     }
 
-    @GetMapping("/{id}")
-    public AccountResponse getById(
-            @PathVariable UUID id) {
-
-        return service.findById(id);
+    @GetMapping("/{acctId}")
+    public AccountResponse getByAcctId(
+            @PathVariable String acctId) {
+        return service.findByAcctId(acctId);
     }
 
-    @GetMapping("/customer/{customerId}")
-    public List<AccountResponse> getByCustomer(
-            @PathVariable String customerId) {
-
-        return service.findByCustomer(customerId);
+    @PutMapping("/{acctId}")
+    public AccountResponse update(
+            @PathVariable String acctId,
+            @Valid @RequestBody UpdateAccountRequest request) {
+        return service.update(acctId, request);
     }
 
-    @PutMapping("/{id}/freeze")
-    public AccountResponse freeze(
-            @PathVariable UUID id) {
-
-        return service.freeze(id);
-    }
-
-    @PutMapping("/{id}/unfreeze")
-    public AccountResponse unfreeze(
-            @PathVariable UUID id) {
-
-        return service.unfreeze(id);
-    }
-
-    @PutMapping("/{id}/close")
-    public AccountResponse close(
-            @PathVariable UUID id) {
-
-        return service.close(id);
+    @DeleteMapping("/{acctId}")
+    public void delete(
+            @PathVariable String acctId) {
+        service.delete(acctId);
     }
 }

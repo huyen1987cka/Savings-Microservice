@@ -21,6 +21,12 @@ data:
           - targets:
               - 'account-service:8080'
 
+      - job_name: 'transaction-service'
+        metrics_path: '/actuator/prometheus'
+        static_configs:
+          - targets:
+              - 'transaction-service:8080'
+
       - job_name: 'kong'
         metrics_path: '/metrics'
         static_configs:

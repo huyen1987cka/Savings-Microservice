@@ -1,10 +1,8 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Card, Form, Input, Button, Table, Tag, Space, message, Typography } from "antd";
+import { Card, Form, Input, Button, Table, Tag, Space, message } from "antd";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getAccountsByCustomerId, unfreezeAccount } from "../../api/accountApi";
-
-const { Text } = Typography;
+import { listAccounts, updateAccount } from "../../api/accountApi";
 
 export default function AccountListPage() {
   const [customerId, setCustomerId] = useState("");
@@ -12,16 +10,16 @@ export default function AccountListPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const { data: accounts = [], isFetching, isError, refetch } = useQuery({
+  // Load all accounts by default, filter by customerId when searched
+  const { data: accounts = [], isFetching, isError } = useQuery({
     queryKey: ["accounts", searchId],
-    queryFn: () => getAccountsByCustomerId(searchId),
-    enabled: !!searchId,
+    queryFn: () => listAccounts(searchId),
     staleTime: 1000 * 60,
     retry: 1,
   });
 
   const unfreezeMutation = useMutation({
-    mutationFn: unfreezeAccount,
+    mutationFn: ({ acctId, payload }) => updateAccount({ acctId, payload }),
     onSuccess: () => {
       message.success("Tài khoản đã được kích hoạt lại thành công.");
       queryClient.invalidateQueries(["accounts", searchId]);
@@ -32,20 +30,19 @@ export default function AccountListPage() {
   });
 
   const onFinish = () => {
-    if (!customerId.trim()) {
-      message.warning("Vui lòng nhập Customer ID để tìm danh sách tài khoản.");
-      return;
-    }
-
     setSearchId(customerId.trim());
-    refetch();
+  };
+
+  const onClear = () => {
+    setCustomerId("");
+    setSearchId("");
   };
 
   const columns = [
     {
       title: "Số tài khoản",
-      dataIndex: "accountNo",
-      key: "accountNo",
+      dataIndex: "acctId",
+      key: "acctId",
     },
     {
       title: "Mã khách hàng",
@@ -53,14 +50,19 @@ export default function AccountListPage() {
       key: "customerId",
     },
     {
-      title: "Sản phẩm",
-      dataIndex: "productCode",
-      key: "productCode",
+      title: "Tên tài khoản",
+      dataIndex: "accountName",
+      key: "accountName",
     },
     {
       title: "Số dư",
       key: "balance",
-      render: (_, record) => `${record.balance?.toLocaleString() ?? 0} ${record.currency}`,
+      render: (_, record) => `${Number(record.balance).toLocaleString()} ${record.currency}`,
+    },
+    {
+      title: "Ngày mở",
+      dataIndex: "openDate",
+      key: "openDate",
     },
     {
       title: "Trạng thái",
@@ -81,13 +83,23 @@ export default function AccountListPage() {
       key: "actions",
       render: (_, record) => (
         <Space>
-          <Button type="link" onClick={() => navigate(`/accounts/${record.id}`)}>
+          <Button type="link" onClick={() => navigate(`/accounts/${record.acctId}`)}>
             Xem chi tiết
           </Button>
           {record.status === "FROZEN" && (
             <Button
               type="primary"
-              onClick={() => unfreezeMutation.mutate(record.id)}
+              onClick={() =>
+                unfreezeMutation.mutate({
+                  acctId: record.acctId,
+                  payload: {
+                    accountName: record.accountName,
+                    currency: record.currency,
+                    balance: record.balance,
+                    status: "ACTIVE",
+                  },
+                })
+              }
               loading={unfreezeMutation.isLoading}
             >
               Kích hoạt lại
@@ -99,15 +111,16 @@ export default function AccountListPage() {
   ];
 
   return (
-    <Card title="Danh sách tài khoản theo khách hàng" style={{ maxWidth: 1000, margin: "0 auto" }}>
+    <Card title="Danh sách tài khoản" style={{ maxWidth: 1100, margin: "0 auto" }}>
       <Form layout="inline" onFinish={onFinish} style={{ marginBottom: 16 }}>
         <Form.Item>
           <Input
-            placeholder="Nhập Customer ID"
+            placeholder="Nhập Mã khách hàng để lọc (hoặc để trống xem tất cả)"
             value={customerId}
             onChange={(e) => setCustomerId(e.target.value)}
             allowClear
-            style={{ minWidth: 280 }}
+            onClear={onClear}
+            style={{ minWidth: 360 }}
           />
         </Form.Item>
         <Form.Item>
@@ -117,21 +130,17 @@ export default function AccountListPage() {
         </Form.Item>
       </Form>
 
-      {!searchId && (
-        <Text type="secondary">Nhập Customer ID để hiển thị các tài khoản đã mở và hỗ trợ kích hoạt lại tài khoản tạm khóa.</Text>
-      )}
-
-      {searchId && isError && (
-        <Text type="danger">Có lỗi khi tải danh sách tài khoản. Vui lòng thử lại.</Text>
+      {isError && (
+        <p style={{ color: "red" }}>Có lỗi khi tải danh sách tài khoản.</p>
       )}
 
       <Table
-        rowKey="id"
+        rowKey="acctId"
         columns={columns}
         dataSource={accounts}
         loading={isFetching}
         pagination={{ pageSize: 10 }}
-        locale={{ emptyText: searchId ? "Không tìm thấy tài khoản nào." : "" }}
+        locale={{ emptyText: "Không tìm thấy tài khoản nào." }}
       />
     </Card>
   );

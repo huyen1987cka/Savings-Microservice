@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lifecycle-service
+  namespace: microbank
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: lifecycle-service
+  template:
+    metadata:
+      labels:
+        app: lifecycle-service
+    spec:
+      containers:
+        - name: lifecycle-service
+          image: lifecycle-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://lifecycle-db:5432/lifecycleservicedb
+            - name: SPRING_DATASOURCE_USERNAME
+              value: postgres
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: postgres
+            - name: INTEREST_CALCULATION_BASE_URL
+              value: http://interest-calculation-service:8080

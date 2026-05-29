@@ -1,6 +1,11 @@
 volumes:
   product_db_data:
   account_db_data:
+  transaction_db_data:
+  keycloak_data:
+  customer_db_data:
+  savings_contract_db_data:
+  lifecycle_db_data:
 
 networks:
   microservice-net:
@@ -69,6 +74,36 @@ services:
       retries: 10
 
   # =====================================================
+  # TRANSACTION DATABASE
+  # =====================================================
+  transaction-db:
+    image: postgres:16
+    container_name: transaction-db
+
+    restart: always
+
+    networks:
+      - microservice-net
+
+    environment:
+      POSTGRES_DB: transactionservicebank
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+
+    ports:
+      - "5435:5432"
+
+    volumes:
+      - transaction_db_data:/var/lib/postgresql/data
+      - ./backend/transactionservicebank/db-init.sql:/docker-entrypoint-initdb.d/db-init.sql
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d transactionservicebank"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # =====================================================
   # PRODUCT SERVICE
   # =====================================================
   product-service:
@@ -98,6 +133,12 @@ services:
     ports:
       - "8081:8080"
 
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
   # =====================================================
   # ACCOUNT SERVICE
   # =====================================================
@@ -125,6 +166,283 @@ services:
     ports:
       - "8082:8080"
 
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # =====================================================
+  # TRANSACTION SERVICE
+  # =====================================================
+  transaction-service:
+    build:
+      context: ./backend/transactionservicebank
+      dockerfile: Dockerfile
+
+    container_name: transaction-service
+
+    restart: always
+
+    networks:
+      - microservice-net
+
+    depends_on:
+      transaction-db:
+        condition: service_healthy
+      account-service:
+        condition: service_healthy
+      savings-contract-service:
+        condition: service_healthy
+
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://transaction-db:5432/transactionservicebank
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      APP_SECURITY_ENABLED: "true"
+      KEYCLOAK_ISSUER_URI: http://localhost:8084/realms/microbank
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/microbank/protocol/openid-connect/certs
+      KEYCLOAK_TOKEN_URI: http://host.docker.internal:8084/realms/microbank/protocol/openid-connect/token
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/microbank/protocol/openid-connect/certs
+      ACCOUNT_SERVICE_BASE_URL: http://account-service:8080
+      SAVINGS_CONTRACT_SERVICE_BASE_URL: http://savings-contract-service:8080
+
+    ports:
+      - "8083:8080"
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # =====================================================
+  # CUSTOMER DATABASE
+  # =====================================================
+  customer-db:
+    image: postgres:16
+    container_name: customer-db
+    restart: always
+    networks:
+      - microservice-net
+    environment:
+      POSTGRES_DB: customerservicedb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5436:5432"
+    volumes:
+      - customer_db_data:/var/lib/postgresql/data
+      - ./backend/customerservice/db-init.sql:/docker-entrypoint-initdb.d/db-init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d customerservicedb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # =====================================================
+  # SAVINGS CONTRACT DATABASE (shared with interest calculation)
+  # =====================================================
+  savings-contract-db:
+    image: postgres:16
+    container_name: savings-contract-db
+    restart: always
+    networks:
+      - microservice-net
+    environment:
+      POSTGRES_DB: transactionservicedb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5437:5432"
+    volumes:
+      - savings_contract_db_data:/var/lib/postgresql/data
+      - ./backend/savingscontractservice/db-init.sql:/docker-entrypoint-initdb.d/db-init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d transactionservicedb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # =====================================================
+  # LIFECYCLE DATABASE
+  # =====================================================
+  lifecycle-db:
+    image: postgres:16
+    container_name: lifecycle-db
+    restart: always
+    networks:
+      - microservice-net
+    environment:
+      POSTGRES_DB: lifecycleservicedb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5438:5432"
+    volumes:
+      - lifecycle_db_data:/var/lib/postgresql/data
+      - ./backend/savinglifecycleservice/db-init.sql:/docker-entrypoint-initdb.d/db-init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lifecycleservicedb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # =====================================================
+  # CUSTOMER SERVICE
+  # =====================================================
+  customer-service:
+    build:
+      context: ./backend/customerservice
+      dockerfile: Dockerfile
+    container_name: customer-service
+    restart: always
+    networks:
+      - microservice-net
+    depends_on:
+      customer-db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://customer-db:5432/customerservicedb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+    ports:
+      - "8085:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # =====================================================
+  # SAVINGS CONTRACT SERVICE
+  # =====================================================
+  savings-contract-service:
+    build:
+      context: ./backend/savingscontractservice
+      dockerfile: Dockerfile
+    container_name: savings-contract-service
+    restart: always
+    networks:
+      - microservice-net
+    depends_on:
+      savings-contract-db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://savings-contract-db:5432/transactionservicedb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+    ports:
+      - "8086:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # =====================================================
+  # INTEREST CALCULATION SERVICE
+  # =====================================================
+  interest-calculation-service:
+    build:
+      context: ./backend/interestcalculationservice
+      dockerfile: Dockerfile
+    container_name: interest-calculation-service
+    restart: always
+    networks:
+      - microservice-net
+    depends_on:
+      savings-contract-db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://savings-contract-db:5432/transactionservicedb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+    ports:
+      - "8087:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # =====================================================
+  # SAVING LIFECYCLE SERVICE
+  # =====================================================
+  lifecycle-service:
+    build:
+      context: ./backend/savinglifecycleservice
+      dockerfile: Dockerfile
+    container_name: lifecycle-service
+    restart: always
+    networks:
+      - microservice-net
+    depends_on:
+      lifecycle-db:
+        condition: service_healthy
+      interest-calculation-service:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://lifecycle-db:5432/lifecycleservicedb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      INTEREST_CALCULATION_BASE_URL: http://interest-calculation-service:8080
+      ACCOUNT_SERVICE_BASE_URL: http://account-service:8080
+      SAVINGS_CONTRACT_SERVICE_BASE_URL: http://savings-contract-service:8080
+    ports:
+      - "8088:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # =====================================================
+  # KEYCLOAK
+  # =====================================================
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.2
+    container_name: keycloak
+    restart: always
+    networks:
+      - microservice-net
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: localhost
+      KC_HOSTNAME_PORT: 8084
+      KC_HOSTNAME_URL: http://localhost:8084
+      KC_HOSTNAME_STRICT: false
+      KC_HTTP_ENABLED: true
+    command: ["start-dev", "--import-realm"]
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+      - ./keycloak/realm-microbank.json:/opt/keycloak/data/import/realm-microbank.json:ro
+    ports:
+      - "8084:8080"
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  keycloak-init:
+    image: curlimages/curl:8.5.0
+    container_name: keycloak-init
+    restart: "no"
+    networks:
+      - microservice-net
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    environment:
+      KC_URL: http://keycloak:8080
+    volumes:
+      - ./keycloak/keycloak-init.sh:/keycloak-init.sh:ro
+    entrypoint: ["/bin/sh", "-c", "sed 's/\\r$//' /keycloak-init.sh | /bin/sh"]
+
   # =====================================================
   # KONG API GATEWAY (DB-LESS)
   # =====================================================
@@ -138,8 +456,22 @@ services:
       - microservice-net
 
     depends_on:
-      - product-service
-      - account-service
+      product-service:
+        condition: service_healthy
+      account-service:
+        condition: service_healthy
+      transaction-service:
+        condition: service_healthy
+      customer-service:
+        condition: service_healthy
+      savings-contract-service:
+        condition: service_healthy
+      interest-calculation-service:
+        condition: service_healthy
+      lifecycle-service:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
 
     environment:
       KONG_DATABASE: "off"
@@ -174,6 +506,7 @@ services:
 
       args:
         VITE_API_BASE_URL: http://localhost:8000
+        VITE_KEYCLOAK_BASE_URL: http://localhost:8084
 
     container_name: frontend
 
